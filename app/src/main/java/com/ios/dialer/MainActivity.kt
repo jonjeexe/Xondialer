@@ -16,7 +16,7 @@ import androidx.core.view.WindowCompat
 
 class MainActivity : ComponentActivity() {
     private var version by mutableIntStateOf(0)
-    private var theme by mutableIntStateOf(0) // 0 = System, 1 = Light, 2 = Dark
+    private var themeMode by mutableIntStateOf(0) // 0 = System, 1 = Light, 2 = Dark
 
     private val perms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         version++
@@ -28,17 +28,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = getSharedPreferences("prefs", MODE_PRIVATE)
-        theme = prefs.getInt("theme", 0)
+        themeMode = prefs.getInt("theme", 0)
         perms.launch(arrayOf(
             Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS,
             Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_PHONE_STATE,
             Manifest.permission.ANSWER_PHONE_CALLS
         ))
         setContent {
-            App(version, theme) {
-                theme = it
-                prefs.edit().putInt("theme", it).apply()
-            }
+            App(version, themeMode) {
+    themeMode = it
+    prefs.edit().putInt("theme", it).apply()
+}
         }
     }
 
