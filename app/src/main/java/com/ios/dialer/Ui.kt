@@ -86,12 +86,15 @@ fun App(version: Int, theme: Int, onTheme: (Int) -> Unit) {
 
 @Composable
 private fun Backdrop(dark: Boolean, content: @Composable BoxScope.() -> Unit) {
-    val base = if (dark) Color(0xFF08080D) else Color(0xFFF2F2F7)
-    val a = if (dark) Color(0x663A5BFF) else Color(0x80A5C8FF)
-    val b = if (dark) Color(0x66A23AFF) else Color(0x80F5B8E0)
-    val c = if (dark) Color(0x5522C7A5) else Color(0x80B8F0D0)
+    if (dark) {
+        Box(Modifier.fillMaxSize().background(Color.Black), content = content)
+        return
+    }
+    val a = Color(0x80A5C8FF)
+    val b = Color(0x80F5B8E0)
+    val c = Color(0x80B8F0D0)
     Box(
-        Modifier.fillMaxSize().background(base).drawBehind {
+        Modifier.fillMaxSize().background(Color(0xFFF2F2F7)).drawBehind {
             val r = size.width * 0.85f
             fun blob(col: Color, cx: Float, cy: Float) = drawCircle(
                 Brush.radialGradient(listOf(col, Color.Transparent), center = Offset(cx, cy), radius = r),
@@ -113,7 +116,7 @@ private fun Shell(version: Int, theme: Int, onTheme: (Int) -> Unit) {
         "Keypad" to Icons.Filled.Dialpad, "Recents" to Icons.Filled.History,
         "Contacts" to Icons.Filled.Person, "Settings" to Icons.Filled.Settings
     )
-    val barColor = if (dark) Color(0xB3141418) else Color(0xB3F7F7F9)
+    val barColor = if (dark) Color(0xCC000000) else Color(0xB3F7F7F9)
     val line = strokeOf(dark)
     Scaffold(
         containerColor = Color.Transparent,
@@ -251,33 +254,43 @@ fun Contacts(version: Int, pad: PaddingValues) {
     var list by remember { mutableStateOf(emptyList<Entry>()) }
     var q by remember { mutableStateOf("") }
     LaunchedEffect(version) { list = withContext(Dispatchers.IO) { loadContacts(ctx) } }
-    val shown = remember(list, q) {
+    val groups = remember(list, q) {
         val s = q.trim()
-        if (s.isEmpty()) list else {
-            val digits = s.filter { it.isDigit() }
-            list.filter {
-                it.name.contains(s, ignoreCase = true) ||
-                    (digits.isNotEmpty() && it.number.filter { ch -> ch.isDigit() }.contains(digits))
-            }
+        val digits = s.filter { it.isDigit() }
+        val filtered = if (s.isEmpty()) list else list.filter {
+            it.name.contains(s, ignoreCase = true) ||
+                (digits.isNotEmpty() && it.number.filter { ch -> ch.isDigit() }.contains(digits))
         }
+        filtered.sortedBy { it.name.trim().lowercase() }
+            .groupBy {
+                val ch = it.name.trim().firstOrNull()?.uppercaseChar()
+                if (ch != null && ch.isLetter()) ch.toString() else "#"
+            }
+            .toSortedMap(compareBy<String> { it == "#" }.thenBy { it })
     }
     Column {
         Title("Contacts")
         GlassSearch(q) { q = it }
         LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = pad.calculateBottomPadding() + 8.dp)) {
-            items(shown) { e ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
-                        .glass(dark, RoundedCornerShape(18.dp))
-                        .clickable { placeCall(ctx, e.number) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Avatar(e.photo, 44.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(e.name, fontSize = 17.sp, maxLines = 1, color = textOf(dark))
-                        Text(e.number, fontSize = 13.sp, maxLines = 1, color = subOf(dark))
+            groups.forEach { (letter, entries) ->
+                item(key = "h$letter") {
+                    Text(letter, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = subOf(dark),
+                        modifier = Modifier.padding(start = 24.dp, top = 10.dp, bottom = 2.dp))
+                }
+                items(entries) { e ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                            .glass(dark, RoundedCornerShape(18.dp))
+                            .clickable { placeCall(ctx, e.number) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Avatar(e.photo, 44.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(e.name, fontSize = 17.sp, maxLines = 1, color = textOf(dark))
+                            Text(e.number, fontSize = 13.sp, maxLines = 1, color = subOf(dark))
+                        }
                     }
                 }
             }
@@ -313,22 +326,24 @@ private fun SettingsPage(theme: Int, onTheme: (Int) -> Unit, pad: PaddingValues)
     val dark = LocalDark.current
     Column(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
         Title("Settings")
-        Text("Appearance", fontSize = 13.sp, color = subOf(dark), modifier = Modifier.padding(start = 24.dp, bottom = 8.dp))
         Row(
             Modifier.padding(horizontal = 12.dp).fillMaxWidth()
-                .glass(dark, RoundedCornerShape(16.dp)).padding(4.dp)
+                .glass(dark, RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            listOf("System", "Light", "Dark").forEachIndexed { i, label ->
-                val sel = theme == i
-                Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (sel) Blue else Color.Transparent)
-                        .clickable { onTheme(i) }.padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(label, fontWeight = FontWeight.Medium, color = if (sel) Color.White else textOf(dark))
-                }
-            }
+            Icon(if (dark) Icons.Filled.DarkMode else Icons.Filled.LightMode, null, tint = textOf(dark))
+            Spacer(Modifier.width(12.dp))
+            Text("Dark Mode", fontSize = 17.sp, color = textOf(dark), modifier = Modifier.weight(1f))
+            Switch(
+                checked = dark,
+                onCheckedChange = { onTheme(if (it) 2 else 1) },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White, checkedTrackColor = Green,
+                    uncheckedThumbColor = Color.White, uncheckedTrackColor = Color(0xFF8E8E93),
+                    uncheckedBorderColor = Color.Transparent
+                )
+            )
         }
     }
 }
